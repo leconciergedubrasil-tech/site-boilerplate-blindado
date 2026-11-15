@@ -1,0 +1,6 @@
+backups/
+node_modules/
+.env
+*.env
+rclone.conf
+__pycache__/

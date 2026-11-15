@@ -1,0 +1,15 @@
+name: Validar e Bloquear Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar (encoding, URLs, assets, HTML, mídia, meta sociais)
+        run: bash scripts/run-checks.sh

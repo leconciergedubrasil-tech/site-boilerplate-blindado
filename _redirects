@@ -1,0 +1,4 @@
+# Fallback SPA (descomente se usar roteamento client-side)
+# /* /index.html 200
+# Exemplo de URL amigável
+# /artigo/:slug /pages/artigo.html 200
