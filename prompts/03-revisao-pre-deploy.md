@@ -1,17 +1,32 @@
-# Prompt: Revisão pré-deploy
+# Prompt 03: Revisão pré-deploy
 
-## Checklist
-1. **Encoding**: `python3 scripts/check_encoding.py` → OK.
-2. **HTML**: `python3 scripts/check_html.py` → OK (charset, lang, SRI).
-3. **URLs**: `python3 scripts/check_worker_url.py` → OK (sem localhost/HTTP/hardcoded).
-4. **Assets**: `python3 scripts/check_assets.py` → OK (slugs, PDFs ≤ 25 MB).
-5. **Erros ao usuário**: Nenhuma tela exibe URL de Worker, stack trace ou mensagem técnica.
-6. **Fallback**: Se o Worker falhar, a UI mostra skeleton ou "Conteúdo temporariamente indisponível" (OWASP ASVS V16.5.1).
-7. **CI verde** no PR.
+## Objetivo
+Decidir com evidência se o projeto pode ir para produção.
 
-## Se qualquer item falhar
-Não promover para produção. Corrigir, commitar, aguardar CI verde novamente.
+## Entrada que preciso
+Branch/PR a revisar e a URL de preview (se existir).
 
-## Referências
-- OWASP ASVS V16.5.1 (erros genéricos).
-- `docs/CHECKLIST-DEPLOY.md`.
+## Não fazer
+Não aprovar sem rodar os comandos. Não corrigir durante a revisão: só reportar (correção é outra tarefa).
+
+## Passos
+1. `bash scripts/run-checks.sh` e `STRICT_PLACEHOLDERS=1 bash scripts/run-checks.sh`.
+2. `python3 -m unittest discover -s tests` e `node --test "tests/js/*.test.js"`.
+3. `python3 scripts/build.py` e conferir que `dist/` não tem `scripts/`, `docs/`, `prompts/`, `tests/`, `worker/`.
+4. Com preview: `python3 scripts/smoke_test.py <preview> [--worker <worker-url>]`.
+5. Manual: nenhuma tela mostra URL de Worker, stack trace ou erro técnico; com o Worker fora do ar a UI mostra mensagem genérica.
+6. Pontos de `docs/CHECKLIST-DEPLOY.md`.
+
+## Se falhar
+Qualquer item vermelho = **não promover**. Registrar no relatório e devolver para correção.
+
+## Entrega (formato fixo)
+```
+Veredito: APROVADO | REPROVADO
+Evidências: <saída resumida de cada comando>
+Bloqueios: <lista, com arquivo:linha>
+Avisos (não bloqueiam): <lista>
+```
+
+## Verificação
+Cole a saída real do `run-checks.sh` no relatório.

@@ -1,28 +1,36 @@
-# Prompt: Links de redes sociais e Open Graph
+# Prompt 12: Redes sociais e Open Graph
 
-## Meta obrigatórias
-- `og:title`, `og:description`, `og:image`, `og:url`, `og:type`
-- `twitter:card` (valor: `summary_large_image`)
-- `twitter:image` (pode reaproveitar `og:image`)
+## Objetivo
+Todo link compartilhado aparece com título, descrição e imagem.
 
-## Imagem de preview
-- Dimensão: **1200×630 px** (Open Graph) ou 1200×675 (Twitter).
-- URL **absoluta** (começa com `https://`).
-- Nome em slug: `og-image.jpg`.
+## Entrada que preciso
+Domínio final, título e descrição de cada página, imagem de preview.
 
-## Links sociais no HTML
+## Não fazer
+Não usar URL relativa em `og:image`/`og:url`. Não copiar a mesma descrição em todas as páginas.
+
+## Passos
+1. Em **cada página** (não só na inicial): `og:title`, `og:description`, `og:image`, `og:url`, `og:type`,
+   `twitter:card` (`summary_large_image`) e `twitter:image`.
+2. Imagem de 1200×630 px, URL absoluta https, nome em slug (`og-image.jpg`).
+3. `og:url` igual à URL canônica da página.
+4. Links externos com `rel="noopener noreferrer"` e `aria-label` quando só há ícone.
+5. Conferir `python3 scripts/check_social_meta.py .`
+
+## Se falhar
+| Sintoma | Ação |
+|---|---|
+| Preview não atualiza no WhatsApp/Facebook | usar o depurador de compartilhamento da rede para limpar o cache |
+| Imagem não aparece | URL não é pública ou é http |
+
+## Exemplo
 ```html
-<a href="https://instagram.com/seuperfil" target="_blank" rel="noopener noreferrer" aria-label="Instagram">
-  Instagram
-</a>
+<meta property="og:image" content="https://meusite.com.br/og-image.jpg">
+<a href="https://instagram.com/perfil" target="_blank" rel="noopener noreferrer" aria-label="Instagram">Instagram</a>
 ```
 
-## Critérios de aceitação
-- [ ] `og:image` acessível publicamente.
-- [ ] `og:url` aponta para a URL canônica.
-- [ ] Links sociais com `rel="noopener noreferrer"`.
-- [ ] Ícones/links com `aria-label`.
+## Entrega
+Lista de páginas com as meta tags adicionadas.
 
-## Referências
-- Open Graph protocol (ogp.me).
-- Dimensões recomendadas: 1200×630.
+## Verificação
+Protocolo do `00` + colar a URL numa rede e ver o preview.

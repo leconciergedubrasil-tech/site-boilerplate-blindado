@@ -26,7 +26,7 @@ erros técnicos expostos, links sociais sem preview e falta de backup.
 - `scripts/` — validações Python (stdlib), build, backup, restore drill, smoke test
 - `worker/` — backend opcional (Cloudflare Worker) com configuração própria
 - `tests/` — testes Python (unit/integração/e2e) e JS (`tests/js/`)
-- `prompts/` — instruções versionadas para IA (00 a 12)
+- `prompts/` — instruções versionadas para IA (00 a 15)
 - `docs/` — operação, backup, mídia, segurança, ADRs
 - `.github/workflows/` — `validate.yml` (CI) e `backup.yml` (backup semanal)
 
