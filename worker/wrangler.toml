@@ -1,0 +1,54 @@
+# Configuração do Worker (backend). Fica em worker/ de propósito: um wrangler.toml
+# na raiz seria lido pelo Cloudflare Pages como configuração do projeto Pages.
+#
+# IMPORTANTE (documentação Cloudflare): `vars` e bindings (D1, R2, KV...) NÃO são
+# herdados pelos ambientes. Cada [env.*] precisa redeclará-los por completo.
+# Nunca coloque segredos em [vars]; use `wrangler secret put`.
+# Rode a partir da raiz: npx wrangler deploy --config worker/wrangler.toml --env staging
+
+name = "site-worker"
+main = "index.js"
+compatibility_date = "2025-01-01"   # revisar a cada trimestre (prompts/07)
+
+[vars]
+ENVIRONMENT = "development"
+ALLOWED_ORIGIN = "http://localhost:8788"  # só para wrangler dev; não é usado em produção
+
+[[d1_databases]]
+binding = "DB"
+database_name = "site-db"
+database_id = "SUBSTITUIR_PELO_ID"
+
+[[r2_buckets]]
+binding = "STORAGE"
+bucket_name = "site-assets"
+
+# ---- staging -------------------------------------------------------------
+[env.staging]
+[env.staging.vars]
+ENVIRONMENT = "staging"
+ALLOWED_ORIGIN = "https://SEU-SITE-STAGING.pages.dev"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "site-db-staging"
+database_id = "SUBSTITUIR_PELO_ID_STAGING"
+
+[[env.staging.r2_buckets]]
+binding = "STORAGE"
+bucket_name = "site-assets-staging"
+
+# ---- production ----------------------------------------------------------
+[env.production]
+[env.production.vars]
+ENVIRONMENT = "production"
+ALLOWED_ORIGIN = "https://seudominio.com"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "site-db"
+database_id = "SUBSTITUIR_PELO_ID"
+
+[[env.production.r2_buckets]]
+binding = "STORAGE"
+bucket_name = "site-assets"

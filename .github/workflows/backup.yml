@@ -1,74 +1,91 @@
 name: Backup
 
+# Backup automático para o Backblaze B2 (primário). O TeraBox NÃO roda aqui:
+# depende de cookie de sessão e de um fork não oficial do rclone; é manual/local
+# (python3 scripts/backup_hibrido.py <projeto> --terabox).
+#
+# Configuração no repositório:
+#   Secrets:   B2_KEY_ID, B2_APP_KEY  (+ CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID se usar D1)
+#   Variables: B2_BUCKET (opcional; padrão <repo>-backups), D1_DATABASE (opcional)
+
 on:
   schedule:
-    - cron: '0 3 * * 0'   # domingo 03:00 UTC
+    - cron: '0 3 * * 0'   # domingo 03:00 UTC (best-effort: o GitHub pode atrasar/descartar)
   workflow_dispatch:
-    inputs:
-      incluir_terabox:
-        description: 'Incluir cópia no TeraBox?'
-        type: boolean
-        default: false
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
 
 jobs:
   backup:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      REPO_NAME: ${{ github.event.repository.name }}
+      BACKUP_BUCKET: ${{ vars.B2_BUCKET }}
+      D1_DATABASE: ${{ vars.D1_DATABASE }}
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # necessário para o git bundle completo
 
-      - name: Verificar se o backup está atrasado
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+
+      - name: Detectar backup atrasado (não bloqueia o backup)
+        id: atraso
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          LAST_RUN=$(gh run list --workflow=backup.yml --status success --limit 1 --json createdAt --jq '.[0].createdAt')
+          LAST_RUN=$(gh run list --workflow=backup.yml --status success --limit 1 --json createdAt --jq '.[0].createdAt // empty')
           if [ -z "$LAST_RUN" ]; then
-            echo "Nenhuma execução anterior encontrada. Primeira execução."
+            echo "Nenhuma execução anterior bem-sucedida. Primeira execução."
+            echo "atrasado=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          LAST_TS=$(date -d "$LAST_RUN" +%s)
-          NOW_TS=$(date +%s)
-          DIFF_DAYS=$(( (NOW_TS - LAST_TS) / 86400 ))
+          DIFF_DAYS=$(( ( $(date +%s) - $(date -d "$LAST_RUN" +%s) ) / 86400 ))
           echo "Última execução bem-sucedida há $DIFF_DAYS dias."
           if [ "$DIFF_DAYS" -gt 8 ]; then
-            echo "ERRO: Backup atrasado. O schedule do GitHub pode ter descartado a execução."
-            exit 1
+            echo "atrasado=true" >> "$GITHUB_OUTPUT"
+            echo "dias=$DIFF_DAYS" >> "$GITHUB_OUTPUT"
+          else
+            echo "atrasado=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Instalar rclone
-        run: curl https://rclone.org/install.sh | sudo bash
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
 
       - name: Configurar rclone (B2)
-        env:
-          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
-          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
         run: |
           mkdir -p ~/.config/rclone
+          umask 077
           cat > ~/.config/rclone/rclone.conf << EOF
           [b2]
           type = b2
           account = ${B2_KEY_ID}
           key = ${B2_APP_KEY}
           EOF
-          chmod 600 ~/.config/rclone/rclone.conf
-
-      - name: Configurar TeraBox (apenas se solicitado)
-        if: ${{ inputs.incluir_terabox }}
-        env:
-          TERABOX_COOKIE: ${{ secrets.TERABOX_COOKIE }}
-        run: |
-          # Baixar rclone-extra para TeraBox
-          wget -q https://github.com/gulp79/rclone-extra/releases/latest/download/rclone -O /tmp/rclone-extra
-          chmod +x /tmp/rclone-extra
-          cat >> ~/.config/rclone/rclone.conf << EOF
-          [terabox]
-          type = terabox
-          cookie = ${TERABOX_COOKIE}
-          EOF
 
       - name: Rodar backup
+        run: python3 scripts/backup_hibrido.py "$REPO_NAME"
+
+      - name: Abrir issue se o backup estava atrasado
+        if: steps.atraso.outputs.atrasado == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIAS: ${{ steps.atraso.outputs.dias }}
         run: |
-          if [ "${{ inputs.incluir_terabox }}" = "true" ]; then
-            python3 scripts/backup_hibrido.py ${{ github.event.repository.name }} --terabox
-          else
-            python3 scripts/backup_hibrido.py ${{ github.event.repository.name }}
-          fi
+          gh issue create \
+            --title "Backup estava atrasado ($DIAS dias sem execução bem-sucedida)" \
+            --body "O agendamento do GitHub pode ter descartado execuções. Este backup rodou agora com sucesso; verifique docs/BACKUP.md (seção Confiabilidade do agendamento)."

@@ -5,11 +5,12 @@
 - PDF > 25 MiB → R2 (link público) ou Worker que serve o arquivo.
 
 ## Conversão PDF → JPG
-Comando:
+Instalação (o pacote `pdf2pixels` não tem extras; o backend é instalado à parte):
 ```bash
+pip install pdf2pixels pypdfium2 pillow
 python3 scripts/pdf_to_jpg.py documento.pdf saida/ 150
 ```
-- DPI 150 para web; 300 para impressão.
+- DPI 150 para web; 300 para impressão (aceito de 36 a 600).
 - Saída: `page-001.jpg`, `page-002.jpg`, etc.
 
 ## Critérios de aceitação

@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="UTF-8"> <!-- não remover: deve ser o primeiro elemento do <head> -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nome do Projeto</title>
   <meta name="description" content="Descrição do projeto.">
+  <link rel="icon" href="data:,">
 
   <!-- Open Graph -->
   <meta property="og:title" content="Nome do Projeto">
@@ -24,7 +25,11 @@
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
-  <main id="app"></main>
+  <main id="app">
+    <h1>Nome do Projeto</h1>
+  </main>
+  <noscript><p>Este site requer JavaScript para exibir todo o conteúdo.</p></noscript>
+  <script src="/js/env.js"></script>
   <script type="module" src="/js/main.js"></script>
 </body>
 </html>

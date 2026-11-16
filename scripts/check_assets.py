@@ -1,45 +1,64 @@
 #!/usr/bin/env python3
 """
-Valida assets: slugs, tamanho de PDF, contagem de arquivos.
-Fundamento: Cloudflare Pages limita 25 MB/arquivo e 20.000 arquivos.
+Valida assets: slugs, tamanho de arquivos e contagem total.
+
+Fundamento: Cloudflare Pages limita 25 MiB/arquivo e 20.000 arquivos.
+Linux/Pages distinguem maiúsculas de minúsculas: "Foto.JPG" != "foto.jpg",
+por isso nomes com maiúsculas geram aviso.
 Uso: python3 scripts/check_assets.py [diretório]
 """
-import sys
+from __future__ import annotations
+
 import re
+import sys
 from pathlib import Path
 
-MAX_PDF_MB = 25
-MAX_FILES = 20000
+from _common import (
+    MIB, PAGES_MAX_FILE_MIB, PAGES_MAX_FILES, finish, iter_files, root_from_argv,
+)
+
+SLUG_DIRS = ('assets', 'audio', 'certificados')
 SLUG_RE = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9._-]*$')
+ALLOWED_DOTFILES = {'.gitkeep'}
+ALLOWED_UPPERCASE = {'README.md'}
 
 
-def main():
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else '.')
-    assets_dir = root / 'assets'
-    errors = []
+def check(root: Path) -> tuple[list[str], list[str], int]:
+    """Retorna (erros, avisos, total_de_arquivos)."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    total = 0
 
-    total_files = sum(1 for p in root.rglob('*') if p.is_file() and '.git' not in p.parts)
-    if total_files > MAX_FILES:
-        errors.append(f"Total de arquivos ({total_files}) excede limite ({MAX_FILES})")
+    for path in iter_files(root):
+        total += 1
+        size_mib = path.stat().st_size / MIB
+        if size_mib > PAGES_MAX_FILE_MIB:
+            errors.append(
+                f"Arquivo excede {PAGES_MAX_FILE_MIB}MiB: {path} ({size_mib:.1f}MiB). "
+                f"Use R2/Stream (docs/MIDIA.md)."
+            )
 
-    if not assets_dir.exists():
-        print("AVISO: diretório assets/ não encontrado. Pulando validação de assets.")
-    else:
-        for path in assets_dir.rglob('*'):
-            if not path.is_file():
+    for folder in SLUG_DIRS:
+        base = root / folder
+        if not base.is_dir():
+            continue
+        for path in iter_files(base):
+            name = path.name
+            if name in ALLOWED_DOTFILES or name in ALLOWED_UPPERCASE:
                 continue
-            if not SLUG_RE.match(path.name):
+            if not SLUG_RE.match(name):
                 errors.append(f"Nome inválido (use slug [a-zA-Z0-9._-]): {path}")
-            if path.suffix.lower() == '.pdf':
-                size_mb = path.stat().st_size / (1024 * 1024)
-                if size_mb > MAX_PDF_MB:
-                    errors.append(f"PDF excede {MAX_PDF_MB}MB: {path} ({size_mb:.1f}MB)")
+            elif name != name.lower():
+                warnings.append(f"Nome com maiúsculas (Pages é case-sensitive): {path}")
 
-    if errors:
-        for e in errors:
-            print(f"ERRO: {e}", file=sys.stderr)
-        sys.exit(1)
-    print(f"OK: assets validados ({total_files} arquivos).")
+    if total > PAGES_MAX_FILES:
+        errors.append(f"Total de arquivos ({total}) excede limite ({PAGES_MAX_FILES})")
+    return errors, warnings, total
+
+
+def main() -> None:
+    errors, warnings, total = check(root_from_argv(sys.argv))
+    finish(f"OK: assets validados ({total} arquivos).", errors, warnings)
 
 
 if __name__ == '__main__':

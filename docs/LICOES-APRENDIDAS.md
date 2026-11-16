@@ -11,6 +11,15 @@
 | Áudio para após segundos | Cloudflare modifica byte stream / Content-Type errado | Headers explícitos para áudio | `_headers` + `scripts/check_audio.py` |
 | PDF não sobe | Arquivo >25 MiB no Pages | PDFs grandes vão para R2 | `scripts/check_assets.py` + `docs/MIDIA.md` |
 | Link social sem preview | Falta `og:image` absoluto | Open Graph completo obrigatório | `scripts/check_social_meta.py` |
+| Backup agendado deixou de rodar sem ninguém perceber | `schedule` do GitHub é best-effort | Detectar atraso sem bloquear o backup + issue; monitor externo | `backup.yml` + `docs/BACKUP.md` |
+| Backup com chave B2 que podia apagar tudo | Chave criada com permissões amplas | Script recusa chave com `deleteFiles` etc. | `backup_hibrido.py` (API B2 v3) |
+| Restore drill "passando" sem provar nada | Comparava com o `assets/` atual, ignorando os hashes | PASS exige manifesto SHA-256 íntegro | `restore_drill.py` |
+| Scripts/docs/prompts publicados no site | Pages publicando a raiz do repositório | Só `dist/` é publicado | `scripts/build.py` |
+| `WORKER_URL` nunca chegava ao site estático | `import.meta.env` só existe com bundler | Build injeta `js/env.js` | `scripts/build.py` + `js/config.js` |
+| Staging sem banco/vars | Bindings e `vars` do wrangler não são herdados | Redeclarar em cada `[env.*]` | `worker/wrangler.toml` |
+| Mensagem de erro podia injetar HTML | `innerHTML` com texto variável | Montar DOM com `textContent` | `js/error-ui.js` |
+| POST repetido em retry | Retry cego em qualquer método | Só GET/HEAD e erros transitórios | `js/resilient-fetch.js` |
+| Teste JS não rodava no Node 22 | `node --test <diretório>` não é aceito | Usar glob `"tests/js/*.test.js"` | `validate.yml` + docs |
 
 ## ⚠️ Nota crítica: `_headers` não se aplica a Functions
 

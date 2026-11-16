@@ -1,39 +1,47 @@
 #!/usr/bin/env python3
 """
-Valida áudio: extensões, tamanho (≤25MiB para Pages) e presença de headers.
+Valida áudio: tamanho (≤ 25 MiB no Pages) e regras de Content-Type no _headers.
+
+Toda extensão de áudio existente no projeto precisa ter uma regra `/*.ext` no
+_headers; o _headers do boilerplate sempre precisa cobrir .mp3/.m4a/.ogg.
+
+Uso: python3 scripts/check_audio.py [diretório]
 """
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 
+from _common import MIB, PAGES_MAX_FILE_MIB, finish, iter_files, root_from_argv
+
 AUDIO_EXTS = {'.mp3', '.m4a', '.ogg', '.wav', '.flac', '.aac'}
-MAX_PAGES_MB = 25
+REQUIRED_HEADER_RULES = {'.mp3', '.m4a', '.ogg'}
 
 
-def main():
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else '.')
-    audio_dir = root / 'audio'
-    errors = []
+def check(root: Path) -> list[str]:
+    errors: list[str] = []
+    found_exts: set[str] = set()
 
-    if audio_dir.exists():
-        for path in audio_dir.rglob('*'):
-            if path.suffix.lower() not in AUDIO_EXTS:
-                continue
-            size_mb = path.stat().st_size / (1024 * 1024)
-            if size_mb > MAX_PAGES_MB:
-                errors.append(f"Áudio excede 25MiB: {path} ({size_mb:.1f}MB). Use R2.")
+    for path in iter_files(root, AUDIO_EXTS):
+        found_exts.add(path.suffix.lower())
+        size_mib = path.stat().st_size / MIB
+        if size_mib > PAGES_MAX_FILE_MIB:
+            errors.append(f"Áudio excede {PAGES_MAX_FILE_MIB}MiB: {path} ({size_mib:.1f}MiB). Use R2.")
 
-    # Verifica se _headers tem regras de áudio
     headers_file = root / '_headers'
-    if headers_file.exists():
-        content = headers_file.read_text()
-        if 'audio/' not in content and '.mp3' not in content:
-            errors.append("_headers não tem regras para áudio (Content-Type pode estar errado).")
+    if not headers_file.is_file():
+        errors.append("_headers ausente (Content-Type de áudio pode estar errado).")
+        return errors
 
-    if errors:
-        for e in errors:
-            print(f"ERRO: {e}", file=sys.stderr)
-        sys.exit(1)
-    print("OK: áudio validado.")
+    content = headers_file.read_text(encoding='utf-8', errors='replace')
+    for ext in sorted(REQUIRED_HEADER_RULES | found_exts):
+        if f"/*{ext}" not in content:
+            errors.append(f"_headers não tem regra para /*{ext}")
+    return errors
+
+
+def main() -> None:
+    finish("OK: áudio validado.", check(root_from_argv(sys.argv)))
 
 
 if __name__ == '__main__':

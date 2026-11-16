@@ -6,10 +6,30 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Validar (encoding, URLs, assets, HTML, mídia, meta sociais)
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Testes Python (unitários, integração, e2e)
+        run: python3 -m unittest discover -s tests -v
+      - name: Testes JS (front-end e Worker)
+        run: node --test "tests/js/*.test.js"
+      - name: Validar repositório
         run: bash scripts/run-checks.sh
+      - name: Build de produção
+        run: python3 scripts/build.py

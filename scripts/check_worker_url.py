@@ -1,53 +1,64 @@
 #!/usr/bin/env python3
 """
-Valida URLs de Worker: sem localhost/HTTP, sem hardcoded fora de import.meta.env.
-Fundamento: elimina "Worker URL não configurada" exposta ao usuário.
+Valida URLs de Worker no código de produção.
+
+Regras:
+- sem localhost / 127.0.0.1;
+- sem http:// inseguro (exceto URIs de namespace: w3.org, ogp.me, schema.org);
+- WORKER_URL nunca é um literal não vazio (vem do build / js/env.js gerado);
+- WORKER_URL nunca é lido de localStorage.
+
+Fundamento: elimina "Worker URL não configurada" exposta ao usuário e o CORS
+intermitente causado por configuração espalhada.
 Uso: python3 scripts/check_worker_url.py [diretório]
 """
-import sys
+from __future__ import annotations
+
 import re
+import sys
 from pathlib import Path
 
-DANGEROUS = [
-    (re.compile(r'localhost'), 'localhost encontrado'),
-    (re.compile(r'127\.0\.0\.1'), '127.0.0.1 encontrado'),
-    (re.compile(r'http://[^s]'), 'HTTP inseguro encontrado'),
-]
-WORKER_URL_RE = re.compile(r'WORKER_URL\s*[=:]\s*[\'"]([^\'"]+)[\'"]')
-ENV_RE = re.compile(r'import\.meta\.env')
+from _common import finish, iter_files, root_from_argv
+
+SCAN_EXTENSIONS = {'.js', '.mjs', '.ts', '.html'}
+GENERATED_FILES = {'env.js'}  # gerado por scripts/build.py a partir do ambiente
+
+LOCAL_RE = re.compile(r'localhost|127\.0\.0\.1')
+INSECURE_RE = re.compile(
+    r'http://(?!(?:www\.)?(?:w3\.org|ogp\.me|schema\.org)(?:[/"\'#\s]|$))'
+)
+HARDCODED_RE = re.compile(r'\bWORKER_URL\b\s*[=:]\s*[\'"`]([^\'"`]+)[\'"`]')
+LOCALSTORAGE_RE = re.compile(r'localStorage[^\n]*WORKER|WORKER[^\n]*localStorage', re.I)
+COMMENT_PREFIXES = ('//', '*', '/*')
 
 
 def check_file(path: Path) -> list[str]:
-    errors = []
+    """Retorna os erros de URL de um arquivo."""
+    errors: list[str] = []
     text = path.read_text(encoding='utf-8', errors='replace')
 
-    for pattern, msg in DANGEROUS:
-        for match in pattern.finditer(text):
-            line = text[:match.start()].count('\n') + 1
-            errors.append(f"{msg} em {path}:{line}")
-
-    for match in WORKER_URL_RE.finditer(text):
-        line = text[:match.start()].count('\n') + 1
-        if not ENV_RE.search(text):
-            errors.append(f"WORKER_URL hardcoded em {path}:{line} (use import.meta.env)")
-
+    for number, line in enumerate(text.splitlines(), start=1):
+        if LOCAL_RE.search(line):
+            errors.append(f"localhost/127.0.0.1 encontrado em {path}:{number}")
+        if INSECURE_RE.search(line):
+            errors.append(f"HTTP inseguro encontrado em {path}:{number}")
+        stripped = line.strip()
+        if not stripped.startswith(COMMENT_PREFIXES) and LOCALSTORAGE_RE.search(line):
+            errors.append(f"WORKER_URL via localStorage em {path}:{number}")
+        if path.name not in GENERATED_FILES and HARDCODED_RE.search(line):
+            errors.append(f"WORKER_URL hardcoded em {path}:{number} (use o build/env)")
     return errors
 
 
-def main():
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else '.')
-    all_errors = []
-    for path in root.rglob('*'):
-        if path.is_file() and path.suffix in ('.js', '.html', '.ts'):
-            if '.git' in path.parts or 'node_modules' in path.parts:
-                continue
-            all_errors.extend(check_file(path))
+def check(root: Path) -> list[str]:
+    errors: list[str] = []
+    for path in iter_files(root, SCAN_EXTENSIONS):
+        errors.extend(check_file(path))
+    return errors
 
-    if all_errors:
-        for e in all_errors:
-            print(f"ERRO: {e}", file=sys.stderr)
-        sys.exit(1)
-    print("OK: URLs validadas.")
+
+def main() -> None:
+    finish("OK: URLs validadas.", check(root_from_argv(sys.argv)))
 
 
 if __name__ == '__main__':

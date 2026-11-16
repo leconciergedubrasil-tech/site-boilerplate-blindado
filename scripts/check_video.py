@@ -1,34 +1,41 @@
 #!/usr/bin/env python3
 """
-Valida vídeos: nenhum vídeo acima de 25 MiB em assets/ (Pages não suporta).
+Valida vídeos em qualquer pasta do projeto.
+
+- Vídeo > 25 MiB: ERRO (Pages não suporta) → R2/Stream.
+- Vídeo <= 25 MiB: AVISO (política em docs/MIDIA.md: vídeos vão para R2/Stream).
+
 Fundamento: Cloudflare Pages limite 25 MiB; vídeos devem ir para R2/Stream.
+Uso: python3 scripts/check_video.py [diretório]
 """
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 
+from _common import MIB, PAGES_MAX_FILE_MIB, finish, iter_files, root_from_argv
+
 VIDEO_EXTS = {'.mp4', '.mov', '.avi', '.mkv', '.webm', '.flv', '.m4v'}
-MAX_PAGES_MB = 25
 
 
-def main():
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else '.')
-    errors = []
-    assets = root / 'assets'
-    if assets.exists():
-        for path in assets.rglob('*'):
-            if path.suffix.lower() in VIDEO_EXTS:
-                size_mb = path.stat().st_size / (1024 * 1024)
-                if size_mb > MAX_PAGES_MB:
-                    errors.append(
-                        f"Vídeo excede {MAX_PAGES_MB}MiB em Pages: {path} ({size_mb:.1f}MB). "
-                        f"Mova para R2 ou Stream."
-                    )
+def check(root: Path) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    for path in iter_files(root, VIDEO_EXTS):
+        size_mib = path.stat().st_size / MIB
+        if size_mib > PAGES_MAX_FILE_MIB:
+            errors.append(
+                f"Vídeo excede {PAGES_MAX_FILE_MIB}MiB em Pages: {path} "
+                f"({size_mib:.1f}MiB). Mova para R2 ou Stream."
+            )
+        else:
+            warnings.append(f"Vídeo dentro do repositório (prefira R2/Stream): {path}")
+    return errors, warnings
 
-    if errors:
-        for e in errors:
-            print(f"ERRO: {e}", file=sys.stderr)
-        sys.exit(1)
-    print("OK: vídeos validados (nenhum em assets/ acima do limite).")
+
+def main() -> None:
+    errors, warnings = check(root_from_argv(sys.argv))
+    finish("OK: vídeos validados.", errors, warnings)
 
 
 if __name__ == '__main__':
